@@ -1,4 +1,4 @@
-name: Deploy MaxStream to GitHub Pages
+name: Deploy MaxMusic to GitHub Pages
 
 on:
   push:
@@ -27,10 +27,10 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
 
-      - name: Build MaxStream web
+      - name: Build MaxMusic web
         run: |
           flutter pub get
-          flutter build web --wasm --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/"
+          flutter build web --wasm --release --no-web-resources-cdn --base-href "/maxmusic/"
           bash scripts/fetch-web-fonts.sh build/web || true
 
       - name: Write runtime config (no private server details)
@@ -41,7 +41,7 @@ jobs:
             "defaultServerUrl": null,
             "discoveryProxyUrl": null,
             "enableWebRtcScan": true,
-            "brandingName": "MaxStream",
+            "brandingName": "MaxMusic",
             "pluginMode": false,
             "forcedServerUrl": null
           }
