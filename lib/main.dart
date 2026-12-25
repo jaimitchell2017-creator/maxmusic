@@ -48,7 +48,10 @@ import 'playback/audio_handler.dart';
 import 'playback/codec_caps_repair.dart';
 import 'playback/device_capability_cache.dart';
 import 'playback/display_hdr_probe.dart';
+import 'auth/repositories/session_repository.dart';
+import 'playback/last_playback_session_store.dart';
 import 'playback/media_browse_service.dart';
+import 'playback/web_music_resume_service.dart';
 import 'playback/mpris_service.dart';
 import 'playback/playback_lifecycle_handler.dart';
 import 'playback/smtc_service.dart';
@@ -1133,6 +1136,21 @@ Future<void> _initDeferredStartupServices(UserPreferences prefs) async {
       );
     } catch (e, st) {
       debugPrint('initAudioService failed (lock-screen controls disabled): $e\n$st');
+    }
+  }
+
+  // Web has no audio handler to persist the music queue, so without this a
+  // reload loses the song and its position. Restore it paused instead.
+  if (PlatformDetection.isWeb) {
+    try {
+      WebMusicResumeService(
+        manager: GetIt.instance<PlaybackManager>(),
+        session: GetIt.instance<SessionRepository>(),
+        browse: GetIt.instance<MediaBrowseService>(),
+        store: GetIt.instance<LastPlaybackSessionStore>(),
+      ).start();
+    } catch (e, st) {
+      debugPrint('WebMusicResumeService failed to start: $e\n$st');
     }
   }
 
