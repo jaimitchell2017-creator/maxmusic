@@ -1668,10 +1668,9 @@ bool supportsMediaBarLibrary(
   final name = (view['Name']?.toString() ?? '').trim().toLowerCase();
   if (name == 'folders' || name == 'recordings') return false;
 
-  final type = (view['CollectionType']?.toString() ?? '').trim().toLowerCase();
-  if (type.isEmpty || type == 'mixed' || type == 'unknown') return true;
-
-  return preferredTypes.contains(type);
+  // MaxMusic is music-only and the media bar only knows how to feature
+  // movies and shows, so no library feeds it here.
+  return false;
 }
 
 /// The outside lists the bar can draw from, by the id each one's home row has,

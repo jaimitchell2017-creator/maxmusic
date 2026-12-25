@@ -194,8 +194,8 @@ class HomeSectionConfig {
       enabled: true,
       order: 0,
     ),
-    HomeSectionConfig(type: HomeSectionType.resume, enabled: true, order: 1),
-    HomeSectionConfig(type: HomeSectionType.nextUp, enabled: true, order: 2),
+    HomeSectionConfig(type: HomeSectionType.resume, enabled: false, order: 1),
+    HomeSectionConfig(type: HomeSectionType.nextUp, enabled: false, order: 2),
     HomeSectionConfig(
       type: HomeSectionType.latestMedia,
       enabled: true,
@@ -214,7 +214,7 @@ class HomeSectionConfig {
     ),
     HomeSectionConfig(
       type: HomeSectionType.resumeAudio,
-      enabled: false,
+      enabled: true,
       order: 7,
     ),
     HomeSectionConfig(

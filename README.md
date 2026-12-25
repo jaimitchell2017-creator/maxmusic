@@ -1,17 +1,20 @@
-# MaxStream by Max Labs 🎬
+# MaxMusic by Max Labs 🎵
 
-**MaxStream** is Max Labs' Netflix-style streaming web client for your own
+**MaxMusic** is Max Labs' music-only streaming web client for your own
 [Jellyfin](https://jellyfin.org) server. Open the website, add your Jellyfin
-server address, sign in, and your movies and shows are there — hero banner,
-Continue Watching and Family Movie Night rows included.
+server address, sign in, and your music library is there — artists, albums
+and songs. Movies and TV libraries are hidden; use MaxStream for those.
 
-- 🌐 Website: https://jaimitchell2017-creator.github.io/maxstream/
+- 🌐 Website: https://jaimitchell2017-creator.github.io/maxmusic/
 - 🔐 No server address, password or API key is stored in this repo. You enter
   your own Jellyfin server when you sign in.
-- 🍿 Built as a fork of [Moonfin](https://github.com/Moonfin-Client/Moonfin-Core),
+- 🎧 Built as a fork of [Moonfin](https://github.com/Moonfin-Client/Moonfin-Core),
   the premium open-source Jellyfin client. Full credit to the Moonfin and
   Jellyfin projects.
 - 📜 Licensed under **GPL-3.0**, same as Moonfin. See [LICENSE](LICENSE).
+- 🎵 Music only: only Jellyfin libraries with CollectionType `music` are
+  shown. The generic Playlists library is hidden too (it can hold video
+  playlists); audio playlists still appear in the audio playlists row.
 
 ---
 

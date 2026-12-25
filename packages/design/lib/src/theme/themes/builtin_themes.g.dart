@@ -7,7 +7,7 @@ const Map<String, String> builtInThemeJson = {
 {
   "schemaVersion": 2,
   "id": "moonfin",
-  "displayName": "MaxStream",
+  "displayName": "MaxMusic",
   "colors": {
     "background": "#FF070B1E",
     "onBackground": "#FFFFFFFF",
@@ -15,30 +15,30 @@ const Map<String, String> builtInThemeJson = {
     "onSurface": "#FFFFFFFF",
     "surfaceVariant": "#FF16204A",
     "scrim": "#CC000000",
-    "accent": "#FFFF2E63",
+    "accent": "#FFA855F7",
     "onAccent": "#FFFFFFFF",
     "buttonNormal": "#FF2A2A2A",
     "buttonFocused": "#FFFFFFFF",
     "buttonDisabled": "#FF1E1E1E",
-    "buttonActive": "#FFFF2E63",
+    "buttonActive": "#FFA855F7",
     "onButtonNormal": "#FFFFFFFF",
-    "onButtonFocused": "#FFFF2E63",
+    "onButtonFocused": "#FFA855F7",
     "onButtonDisabled": "#FF666666",
     "inputBackground": "#FF2A2A2A",
     "inputFocused": "#FF2A2A2A",
     "inputBorder": "#FF404040",
-    "inputBorderFocused": "#FFFF2E63",
+    "inputBorderFocused": "#FFA855F7",
     "rangeTrack": "#FF404040",
-    "rangeProgress": "#FFFF2E63",
-    "rangeThumb": "#FFFF2E63",
+    "rangeProgress": "#FFA855F7",
+    "rangeThumb": "#FFA855F7",
     "seekbarBuffered": "#CC404040",
-    "badgeBackground": "#FFFF2E63",
+    "badgeBackground": "#FFA855F7",
     "onBadge": "#FFFFFFFF",
-    "badgeUnplayed": "#FFFF2E63",
+    "badgeUnplayed": "#FFA855F7",
     "badgeWatched": "#FF4CAF50",
     "recordingActive": "#FFF44336",
     "recordingScheduled": "#FFFF9800",
-    "accentSecondary": "#FFFF7BAC"
+    "accentSecondary": "#FFEC4899"
   },
   "borders": {
     "cardBorder": {
@@ -46,16 +46,16 @@ const Map<String, String> builtInThemeJson = {
       "width": 1.0
     },
     "chipBorder": {
-      "color": "#55FF2E63",
+      "color": "#55A855F7",
       "width": 1.0
     },
     "focusBorder": {
-      "color": "#FFFF2E63",
+      "color": "#FFA855F7",
       "width": 2.0
     },
     "cardRadius": 8.0,
     "chipRadius": 999.0,
-    "chipBackground": "#1FFF2E63",
+    "chipBackground": "#1FA855F7",
     "focusGlow": []
   },
   "semantic": {

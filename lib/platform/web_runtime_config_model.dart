@@ -22,7 +22,7 @@ class WebRuntimeConfig {
     defaultServerUrl: null,
     discoveryProxyUrl: null,
     enableWebRtcScan: true,
-    brandingName: 'MaxStream',
+    brandingName: 'MaxMusic',
     pluginMode: false,
     forcedServerUrl: null,
   );

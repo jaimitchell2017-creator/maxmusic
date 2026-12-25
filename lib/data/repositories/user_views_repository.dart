@@ -5,13 +5,15 @@ import 'package:server_core/server_core.dart';
 import '../../preference/user_preferences.dart';
 import '../models/aggregated_library.dart';
 
-/// MaxStream is the video service: Jellyfin music libraries (CollectionType
-/// `music`, which live in MaxMusic) are hidden here; movies, TV shows, home
-/// videos and everything else stay. Every view list in the app flows through
-/// this file (nav chrome, library tiles, latest-media rows, multi-server
-/// aggregation), so filtering here hides music everywhere downstream.
-bool _isNotMusicView(Object? collectionType) =>
-    collectionType?.toString().trim().toLowerCase() != 'music';
+/// MaxMusic is music-only: only Jellyfin libraries whose CollectionType is
+/// `music` are ever shown. Every view list in the app flows through this
+/// file (nav chrome, library tiles, latest-media rows, multi-server
+/// aggregation), so filtering here hides movies/TV everywhere downstream.
+/// The generic `playlists` view is excluded too: it can hold video
+/// playlists, so it is not clearly music-only. Audio playlists still show
+/// through the dedicated audio-playlists home row.
+bool _isMusicView(Object? collectionType) =>
+    collectionType?.toString().trim().toLowerCase() == 'music';
 
 /// The user's own views. Anything hidden from My Media is left out unless
 /// [includeHidden] is set, which callers that apply their own exclude
@@ -28,7 +30,7 @@ List<AggregatedLibrary> _parseUserViews(Map<String, dynamic> response) {
 
   return items
       .whereType<Map>()
-      .where((item) => _isNotMusicView(item['CollectionType']))
+      .where((item) => _isMusicView(item['CollectionType']))
       .map((item) {
     final data = item.cast<String, dynamic>();
     return AggregatedLibrary(
@@ -70,17 +72,18 @@ Future<Map<String, dynamic>> loadVisibleUserViews(
   ).wait;
 
   if (excludes == null) {
-    return _withoutMusicViews(await client.userViewsApi.getUserViews());
+    return _musicOnlyViews(await client.userViewsApi.getUserViews());
   }
   return _filterExcludedViews(response, excludes);
 }
 
-/// The raw views response with music libraries removed, for callers
+/// The raw views response with every non-music library removed, for callers
 /// that build rows straight from the server shape.
-Map<String, dynamic> _withoutMusicViews(Map<String, dynamic> response) {
+Map<String, dynamic> _musicOnlyViews(Map<String, dynamic> response) {
   final items = (response['Items'] as List? ?? [])
       .where(
-        (item) => item is Map && _isNotMusicView(item['CollectionType']),
+        (item) =>
+            item is Map && _isMusicView(item['CollectionType']),
       )
       .toList();
   return {...response, 'Items': items};
@@ -90,10 +93,11 @@ Map<String, dynamic> _filterExcludedViews(
   Map<String, dynamic> response,
   Set<String> excludes,
 ) {
-  if (excludes.isEmpty) return _withoutMusicViews(response);
+  if (excludes.isEmpty) return _musicOnlyViews(response);
   final items = (response['Items'] as List? ?? [])
       .where(
-        (item) => item is Map && _isNotMusicView(item['CollectionType']),
+        (item) =>
+            item is Map && _isMusicView(item['CollectionType']),
       )
       .where(
         (item) => !excludes.contains(
@@ -153,7 +157,7 @@ class UserViewsRepository extends ChangeNotifier {
       _excludesFrom(cachedUserConfiguration()),
     ).wait;
     if (excludes == null) {
-      return _withoutMusicViews(await _client.userViewsApi.getUserViews());
+      return _musicOnlyViews(await _client.userViewsApi.getUserViews());
     }
     return _filterExcludedViews(response, excludes);
   }

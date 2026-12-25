@@ -6,6 +6,18 @@ import '../utils/blocked_ratings.dart';
 class SearchRepository {
   final MediaServerClient _client;
 
+  // MaxMusic is music-only. Search sweeps every library recursively and does
+  // not derive from the (already music-filtered) user views, so results are
+  // narrowed to music item types here. Playlists are left out: a playlist
+  // can hold video, so it is not clearly music-only.
+  static const _musicItemTypes = {
+    'Audio',
+    'MusicAlbum',
+    'MusicArtist',
+    'AlbumArtist',
+    'MusicGenre',
+  };
+
   // ProviderIds lets a title several servers hold fold into one result when
   // libraries are merged.
   static const _searchFields =
@@ -30,7 +42,7 @@ class SearchRepository {
     final response = await _client.itemsApi.getItems(
       searchTerm: trimmed,
       parentId: parentId,
-      includeItemTypes: const ['Movie', 'Series', 'Person'],
+      includeItemTypes: const ['MusicArtist', 'MusicAlbum', 'Audio'],
       // Dropping blocked titles costs suggestion slots, so ask for more of
       // them when anything is blocked.
       limit: filter.isActive ? limit * 4 : limit,
@@ -65,49 +77,16 @@ class SearchRepository {
     String query, {
     int limit = 24,
   }) async {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty || trimmed.toLowerCase().startsWith('studio:')) {
-      return const [];
-    }
-
-    final response = await _client.itemsApi.getPersons(
-      searchTerm: trimmed,
-      limit: limit,
-      fields: 'PrimaryImageAspectRatio',
-      enableImageTypes: 'Primary',
-    );
-
-    final items = response['Items'] as List? ?? const [];
-    return items.map((item) {
-      final data = Map<String, dynamic>.from(item as Map);
-      data['Type'] ??= 'Person';
-      return AggregatedItem(
-        id: data['Id']?.toString() ?? '',
-        serverId: data['ServerId']?.toString() ?? '',
-        rawData: data,
-      );
-    }).toList();
+    // People results are actors/directors as often as musicians; MaxMusic
+    // finds artists through the MusicArtist search group instead.
+    return const [];
   }
 
   /// Live TV channels never come back from the recursive items search, so
   /// channel search fetches the lineup and filters by name client-side.
   Future<List<AggregatedItem>> fetchLiveTvChannels() async {
-    final response = await _client.liveTvApi.getChannels(
-      fields: 'ImageTags',
-      enableTotalRecordCount: false,
-      userId: _client.userId,
-      addCurrentProgram: false,
-    );
-    final items = response['Items'] as List? ?? const [];
-    return items.map((item) {
-      final data = Map<String, dynamic>.from(item as Map);
-      data['Type'] ??= 'TvChannel';
-      return AggregatedItem(
-        id: data['Id']?.toString() ?? '',
-        serverId: data['ServerId']?.toString() ?? '',
-        rawData: data,
-      );
-    }).toList();
+    // No Live TV in MaxMusic.
+    return const [];
   }
 
   Future<List<AggregatedItem>> search(
@@ -200,13 +179,22 @@ class SearchRepository {
     );
 
     final items = response['Items'] as List? ?? [];
-    return items.map((item) {
-      final data = item as Map<String, dynamic>;
-      return AggregatedItem(
-        id: data['Id']?.toString() ?? '',
-        serverId: data['ServerId']?.toString() ?? '',
-        rawData: data,
-      );
-    }).toList();
+    return items
+        .where(
+          (item) =>
+              parentId != null ||
+              _musicItemTypes.contains(
+                (item as Map<String, dynamic>)['Type']?.toString(),
+              ),
+        )
+        .map((item) {
+          final data = item as Map<String, dynamic>;
+          return AggregatedItem(
+            id: data['Id']?.toString() ?? '',
+            serverId: data['ServerId']?.toString() ?? '',
+            rawData: data,
+          );
+        })
+        .toList();
   }
 }
