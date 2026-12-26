@@ -1142,16 +1142,21 @@ Future<void> _initDeferredStartupServices(UserPreferences prefs) async {
   // Web has no audio handler to persist the music queue, so without this a
   // reload loses the song and its position. Restore it paused instead.
   if (PlatformDetection.isWeb) {
-    try {
-      WebMusicResumeService(
-        manager: GetIt.instance<PlaybackManager>(),
-        session: GetIt.instance<SessionRepository>(),
-        browse: GetIt.instance<MediaBrowseService>(),
-        store: GetIt.instance<LastPlaybackSessionStore>(),
-      ).start();
-    } catch (e, st) {
-      debugPrint('WebMusicResumeService failed to start: $e\n$st');
-    }
+    // Delayed and fire-and-forget: song resume is a nice-to-have and must
+    // never sit in the startup path. The app routes to server-select /
+    // home first; only then does the resume service start listening.
+    unawaited(Future<void>.delayed(const Duration(seconds: 4), () {
+      try {
+        WebMusicResumeService(
+          manager: GetIt.instance<PlaybackManager>(),
+          session: GetIt.instance<SessionRepository>(),
+          browse: GetIt.instance<MediaBrowseService>(),
+          store: GetIt.instance<LastPlaybackSessionStore>(),
+        ).start();
+      } catch (e, st) {
+        debugPrint('WebMusicResumeService failed to start: $e\n$st');
+      }
+    }));
   }
 
   if (PlatformDetection.isLinux) {

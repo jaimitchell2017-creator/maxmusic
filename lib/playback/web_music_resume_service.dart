@@ -41,7 +41,9 @@ class WebMusicResumeService {
   int? _lastPersistedPositionMs;
   bool _restoreDone = false;
   bool _restoring = false;
+  bool _restoreInFlight = false;
   bool _hadItem = false;
+  DateTime? _restoreDeadline;
 
   /// Positions shorter than this are treated as "just started" and are not
   /// restored; the track simply starts from the beginning next time.
@@ -51,26 +53,64 @@ class WebMusicResumeService {
   static const _endGrace = Duration(seconds: 5);
 
   void start() {
-    final state = _manager.state;
-    final queue = _manager.queueService;
-    _subs.addAll([
-      state.positionStream.listen((_) => _maybePersist()),
-      // Pause/seek are the moments a reload is most likely to follow, so
-      // save immediately instead of waiting for the throttle.
-      state.playingStream.listen((playing) {
-        if (!playing) _persist();
-      }),
-      queue.queueChangedStream.listen((_) => _onQueueChanged()),
-      _session.stateStream.listen((_) => unawaited(_tryRestore())),
-    ]);
-    // The session may already be active, or sign-in may finish without a
-    // state change we can rely on, so poll briefly as a backstop. The poll
-    // stops once restore has run or the listener starts something else.
-    _restorePoll = Timer.periodic(
-      const Duration(seconds: 2),
-      (_) => unawaited(_tryRestore()),
-    );
-    unawaited(_tryRestore());
+    // Resume must NEVER block or crash app startup: everything here is
+    // fire-and-forget, guarded, and time-capped. If anything goes wrong
+    // the app simply starts fresh, exactly as it did before this service.
+    try {
+      final state = _manager.state;
+      final queue = _manager.queueService;
+      void guard(void Function() fn) {
+        try {
+          fn();
+        } catch (e) {
+          debugPrint('[WebMusicResume] listener error (ignored): $e');
+        }
+      }
+
+      _subs.addAll([
+        state.positionStream.listen(
+          (_) => guard(_maybePersist),
+          onError: (Object e) =>
+              debugPrint('[WebMusicResume] position stream error: $e'),
+        ),
+        // Pause/seek are the moments a reload is most likely to follow, so
+        // save immediately instead of waiting for the throttle.
+        state.playingStream.listen(
+          (playing) {
+            if (!playing) guard(_persist);
+          },
+          onError: (Object e) =>
+              debugPrint('[WebMusicResume] playing stream error: $e'),
+        ),
+        queue.queueChangedStream.listen(
+          (_) => guard(_onQueueChanged),
+          onError: (Object e) =>
+              debugPrint('[WebMusicResume] queue stream error: $e'),
+        ),
+        _session.stateStream.listen(
+          (_) => unawaited(_tryRestore()),
+          onError: (Object e) =>
+              debugPrint('[WebMusicResume] session stream error: $e'),
+        ),
+      ]);
+      // The session may already be active, or sign-in may finish without a
+      // state change we can rely on, so poll briefly as a backstop. The
+      // poll is hard-capped: it stops after 90 seconds no matter what, so
+      // it can never spin forever on a signed-out start.
+      _restoreDeadline = DateTime.now().add(const Duration(seconds: 90));
+      _restorePoll = Timer.periodic(const Duration(seconds: 2), (_) {
+        final deadline = _restoreDeadline;
+        if (_restoreDone ||
+            (deadline != null && DateTime.now().isAfter(deadline))) {
+          _restorePoll?.cancel();
+          return;
+        }
+        unawaited(_tryRestore());
+      });
+      unawaited(_tryRestore());
+    } catch (e) {
+      debugPrint('[WebMusicResume] start failed (ignored): $e');
+    }
   }
 
   void dispose() {
@@ -94,7 +134,7 @@ class WebMusicResumeService {
     } else if (current == null && _hadItem && !_restoring) {
       // Queue emptied by stopping/dismissing: forget the saved song.
       _hadItem = false;
-      unawaited(_store.clear());
+      unawaited(_clearSaved());
     }
   }
 
@@ -125,7 +165,7 @@ class WebMusicResumeService {
     final duration = _manager.state.duration;
     if (duration > Duration.zero && position >= duration - _endGrace) {
       // Song effectively finished; do not resurrect it on reload.
-      unawaited(_store.clear());
+      unawaited(_clearSaved());
       return;
     }
 
@@ -136,7 +176,7 @@ class WebMusicResumeService {
     var index = items.indexWhere((i) => i.id == current.id);
     if (index < 0) index = 0;
 
-    unawaited(_store.save(LastPlaybackSession(
+    unawaited(_saveSaved(LastPlaybackSession(
       serverId: current.serverId,
       itemIds: items.map((i) => i.id).toList(growable: false),
       index: index,
@@ -149,32 +189,55 @@ class WebMusicResumeService {
     )));
   }
 
-  Future<void> _tryRestore() async {
-    if (_restoreDone || _restoring) return;
-    if (_manager.queueService.currentItem != null) {
-      _restoreDone = true;
-      _restorePoll?.cancel();
-      return;
-    }
-    final serverId = _session.activeServerId;
-    if (serverId == null || _session.activeUserId == null) return;
-
-    final saved = await _store.load();
-    if (saved == null) {
-      _restoreDone = true;
-      _restorePoll?.cancel();
-      return;
-    }
-    if (saved.serverId != serverId) return;
-    if (saved.positionMs < _minRestorePosition.inMilliseconds) {
-      _restoreDone = true;
-      _restorePoll?.cancel();
-      return;
-    }
-
-    _restoring = true;
+  Future<void> _clearSaved() async {
     try {
-      final request = await _browse.resolveLastSession(saved);
+      await _store.clear().timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('[WebMusicResume] clear failed (ignored): $e');
+    }
+  }
+
+  Future<void> _saveSaved(LastPlaybackSession session) async {
+    try {
+      await _store.save(session).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('[WebMusicResume] save failed (ignored): $e');
+    }
+  }
+
+  Future<void> _tryRestore() async {
+    // One attempt at a time, everything timed out and caught: a slow or
+    // broken restore gives up quietly instead of hanging startup or
+    // throwing unhandled async errors into the app.
+    if (_restoreDone || _restoreInFlight) return;
+    _restoreInFlight = true;
+    try {
+      if (_manager.queueService.currentItem != null) {
+        _restoreDone = true;
+        _restorePoll?.cancel();
+        return;
+      }
+      final serverId = _session.activeServerId;
+      if (serverId == null || _session.activeUserId == null) return;
+
+      final saved =
+          await _store.load().timeout(const Duration(seconds: 5));
+      if (saved == null) {
+        _restoreDone = true;
+        _restorePoll?.cancel();
+        return;
+      }
+      if (saved.serverId != serverId) return;
+      if (saved.positionMs < _minRestorePosition.inMilliseconds) {
+        _restoreDone = true;
+        _restorePoll?.cancel();
+        return;
+      }
+
+      _restoring = true;
+      final request = await _browse
+          .resolveLastSession(saved)
+          .timeout(const Duration(seconds: 15));
       if (request == null || request.items.isEmpty) {
         _restoreDone = true;
         _restorePoll?.cancel();
@@ -187,27 +250,33 @@ class WebMusicResumeService {
       if (runtime != null &&
           runtime > Duration.zero &&
           request.startPosition >= runtime - _endGrace) {
-        await _store.clear();
+        await _clearSaved();
         return;
       }
-      await _manager.playItems(
-        request.items,
-        startIndex: request.startIndex,
-        startPosition: request.startPosition,
-        // Paused at the saved position: browsers block autoplay after a
-        // reload, so the listener presses play to continue.
-        autoPlay: false,
-      );
+      await _manager
+          .playItems(
+            request.items,
+            startIndex: request.startIndex,
+            startPosition: request.startPosition,
+            // Paused at the saved position: browsers block autoplay after a
+            // reload, so the listener presses play to continue.
+            autoPlay: false,
+          )
+          .timeout(const Duration(seconds: 15));
       debugPrint(
         '[WebMusicResume] restored "${current.name}" paused at '
         '${request.startPosition.inSeconds}s',
       );
-    } catch (e) {
-      debugPrint('[WebMusicResume] restore failed: $e');
-    } finally {
-      _restoring = false;
       _restoreDone = true;
       _restorePoll?.cancel();
+    } catch (e) {
+      // Give up on restore for this load rather than retrying forever.
+      debugPrint('[WebMusicResume] restore failed (ignored): $e');
+      _restoreDone = true;
+      _restorePoll?.cancel();
+    } finally {
+      _restoring = false;
+      _restoreInFlight = false;
     }
   }
 }
