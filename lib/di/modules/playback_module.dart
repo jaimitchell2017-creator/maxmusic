@@ -612,6 +612,14 @@ void registerPlaybackModule() {
     }
 
     if (PlatformDetection.isAndroid) {
+      // MaxMusic: songs never started on the Media3 headless host (player
+      // loaded paused, Play did nothing). Music/audiobooks play through
+      // libmpv instead, which needs no surface; video keeps Media3.
+      final isAudio = resolution.mediaType.toLowerCase().contains('audio');
+      if (isAudio) {
+        if (currentBackend is MediaKitPlayerBackend) return currentBackend;
+        return _getIt<MediaKitPlayerBackend>();
+      }
       final preferMedia3 =
           prefs.get(UserPreferences.playbackEnginePreference) ==
           PlaybackEnginePreference.media3;
